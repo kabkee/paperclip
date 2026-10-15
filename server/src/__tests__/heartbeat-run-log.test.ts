@@ -1,5 +1,31 @@
 import { describe, expect, it } from "vitest";
 import { compactRunLogChunk } from "../services/heartbeat.js";
+import { boundHeartbeatRunEventPayloadForStorage } from "../services/heartbeat/run-log.js";
+
+const LONE_SURROGATE_ESCAPE_RE = /\\ud[89ab][0-9a-f]{2}(?!\\ud[c-f][0-9a-f]{2})|(?<!\\ud[89ab][0-9a-f]{2})\\ud[c-f][0-9a-f]{2}/i;
+
+describe("boundHeartbeatRunEventPayloadForStorage", () => {
+  it("does not split a surrogate pair at the truncation point", () => {
+    // The emoji straddles the 16 KiB cut point; a naive slice leaves "\ud83d",
+    // which Postgres jsonb rejects and fails the run-event insert.
+    const prompt = `${"가".repeat(16 * 1024 - 1)}🚫tail`;
+
+    const bounded = boundHeartbeatRunEventPayloadForStorage({ prompt });
+
+    expect(JSON.stringify(bounded)).not.toMatch(LONE_SURROGATE_ESCAPE_RE);
+    expect(bounded.prompt).toContain("[truncated");
+  });
+
+  it("replaces lone surrogates already present in payload strings", () => {
+    const bounded = boundHeartbeatRunEventPayloadForStorage({
+      text: "x\ud83d y \udc08 ok🐈",
+      nested: { items: ["\ud83d"] },
+    });
+
+    expect(JSON.stringify(bounded)).not.toMatch(LONE_SURROGATE_ESCAPE_RE);
+    expect(bounded.text).toBe("x� y � ok🐈");
+  });
+});
 
 describe("compactRunLogChunk", () => {
   it("redacts Paperclip credential shapes before persisting run-log chunks", () => {

@@ -15,10 +15,22 @@ export function appendExcerpt(prev: string, chunk: string) {
   return appendWithByteCap(prev, chunk, MAX_EXCERPT_BYTES);
 }
 
+// Postgres jsonb rejects unpaired UTF-16 surrogates ("\ud83d" escapes produced
+// by JSON.stringify), which fails the whole run-event insert and with it the run.
+const LONE_SURROGATE_RE = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g;
+
+function replaceLoneSurrogates(value: string) {
+  return value.replace(LONE_SURROGATE_RE, "�");
+}
+
 function truncateRunEventString(value: string) {
-  if (value.length <= MAX_RUN_EVENT_PAYLOAD_STRING_CHARS) return value;
-  const omittedChars = value.length - MAX_RUN_EVENT_PAYLOAD_STRING_CHARS;
-  return `${value.slice(0, MAX_RUN_EVENT_PAYLOAD_STRING_CHARS)}\n[truncated ${omittedChars} chars]`;
+  if (value.length <= MAX_RUN_EVENT_PAYLOAD_STRING_CHARS) return replaceLoneSurrogates(value);
+  let end = MAX_RUN_EVENT_PAYLOAD_STRING_CHARS;
+  // Do not split a surrogate pair at the cut point.
+  const lastCode = value.charCodeAt(end - 1);
+  if (lastCode >= 0xd800 && lastCode <= 0xdbff) end -= 1;
+  const omittedChars = value.length - end;
+  return `${replaceLoneSurrogates(value.slice(0, end))}\n[truncated ${omittedChars} chars]`;
 }
 
 function boundRunEventValue(
