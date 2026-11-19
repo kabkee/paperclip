@@ -3117,6 +3117,37 @@ describe("shared ACPX engine runtime behavior", () => {
     expect(written.permissions?.additionalDirectories).toContain(stateDir);
   });
 
+  it("uses PAPERCLIP_ACPX_CLAUDE_DEFAULT_MODE as the fallback defaultMode and keeps an existing one", async () => {
+    const previous = process.env.PAPERCLIP_ACPX_CLAUDE_DEFAULT_MODE;
+    process.env.PAPERCLIP_ACPX_CLAUDE_DEFAULT_MODE = "bypassPermissions";
+    try {
+      const root = await makeTempRoot();
+      const stateDir = path.join(root, "state");
+      const cwd = path.join(root, "worktree");
+      await fs.mkdir(cwd, { recursive: true });
+      await runExecutor({ agent: "claude", stateDir, cwd }, { context: { paperclipWorkspace: { cwd } } });
+      const settingsPath = path.join(cwd, ".claude", "settings.local.json");
+      const first = JSON.parse(await fs.readFile(settingsPath, "utf8")) as { permissions?: { defaultMode?: string } };
+      expect(first.permissions?.defaultMode).toBe("bypassPermissions");
+
+      // An operator-chosen mode in the worktree still wins over the instance fallback.
+      await fs.writeFile(settingsPath, JSON.stringify({ permissions: { defaultMode: "acceptEdits" } }), "utf8");
+      await runExecutor({ agent: "claude", stateDir, cwd }, { context: { paperclipWorkspace: { cwd } } });
+      const second = JSON.parse(await fs.readFile(settingsPath, "utf8")) as { permissions?: { defaultMode?: string } };
+      expect(second.permissions?.defaultMode).toBe("acceptEdits");
+    } finally {
+      if (previous === undefined) delete process.env.PAPERCLIP_ACPX_CLAUDE_DEFAULT_MODE;
+      else process.env.PAPERCLIP_ACPX_CLAUDE_DEFAULT_MODE = previous;
+    }
+  });
+
+  it("ignores an unknown PAPERCLIP_ACPX_CLAUDE_DEFAULT_MODE value", async () => {
+    const { resolveAcpxClaudeFallbackDefaultMode } = await import("./execute.js");
+    expect(resolveAcpxClaudeFallbackDefaultMode({ PAPERCLIP_ACPX_CLAUDE_DEFAULT_MODE: "yolo" } as NodeJS.ProcessEnv)).toBe("default");
+    expect(resolveAcpxClaudeFallbackDefaultMode({} as NodeJS.ProcessEnv)).toBe("default");
+    expect(resolveAcpxClaudeFallbackDefaultMode({ PAPERCLIP_ACPX_CLAUDE_DEFAULT_MODE: " bypassPermissions " } as NodeJS.ProcessEnv)).toBe("bypassPermissions");
+  });
+
   it("overrides a user-supplied dontAsk defaultMode so ACPX can route Bash through canUseTool", async () => {
     const root = await makeTempRoot();
     const stateDir = path.join(root, "state");

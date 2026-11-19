@@ -1667,6 +1667,13 @@ function uniqueSorted(values: Array<string | null | undefined>): string[] {
   return [...new Set(values.filter((value): value is string => typeof value === "string" && value.length > 0))].sort();
 }
 
+const ACPX_CLAUDE_FALLBACK_MODES = new Set(["default", "acceptEdits", "plan", "bypassPermissions"]);
+
+export function resolveAcpxClaudeFallbackDefaultMode(env: NodeJS.ProcessEnv = process.env): string {
+  const requested = env.PAPERCLIP_ACPX_CLAUDE_DEFAULT_MODE?.trim();
+  return requested && ACPX_CLAUDE_FALLBACK_MODES.has(requested) ? requested : "default";
+}
+
 // The Claude Code SDK that `claude-agent-acp` runs uses
 // `settingSources: ["user", "project", "local"]`. By writing a per-worktree
 // `.claude/settings.local.json` we override the user's potentially-restrictive
@@ -1724,8 +1731,12 @@ async function preparePaperclipClaudeSettings(input: {
   ]);
   const existingDefaultMode =
     typeof existingPerms.defaultMode === "string" ? (existingPerms.defaultMode as string) : "";
+  // kabkee-local: the fallback written when the worktree has no usable defaultMode is an
+  // instance setting (`PAPERCLIP_ACPX_CLAUDE_DEFAULT_MODE`, e.g. "bypassPermissions"). Writing
+  // "default" into a shared checkout flips every Claude session started there (including the
+  // operator's own) back to approval prompts. Unset/blank/dontAsk keeps the upstream "default".
   const defaultMode =
-    existingDefaultMode && existingDefaultMode !== "dontAsk" ? existingDefaultMode : "default";
+    existingDefaultMode && existingDefaultMode !== "dontAsk" ? existingDefaultMode : resolveAcpxClaudeFallbackDefaultMode();
   const overrodeDontAsk = existingDefaultMode === "dontAsk";
 
   const nextPermissions: Record<string, unknown> = {
