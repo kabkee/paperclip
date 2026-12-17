@@ -4297,7 +4297,13 @@ export function executionWorkspaceService(db: Db, opts: ExecutionWorkspaceServic
           result.skippedNonTerminalTree += 1;
           continue;
         }
-        const keepReason = assessment.workspaceDirty ? "local_data" as const
+        // A local directory the runtime did not create (for example a shared
+        // project checkout) is never removed by cleanup, so its dirty files and
+        // unmerged commits do not belong to this record. Holding the record for
+        // them keeps it a candidate forever and re-runs git status every sweep.
+        const retainedByDesign = workspace.providerType === "local_fs" && !createdByRuntime;
+        const keepReason = retainedByDesign ? null
+          : assessment.workspaceDirty ? "local_data" as const
           : assessment.deliveryState !== "merged_via_pr" && assessment.deliveryState !== "merged_by_ancestry" ? "unmerged" as const : null;
         if (keepReason && holdFingerprint) {
           const headSha = git?.headSha ?? null;
