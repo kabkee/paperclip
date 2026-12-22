@@ -5,6 +5,7 @@ import { NativeControllerContainmentRecovery } from "../components/IssueRecovery
 import { useIssueIdBatches } from "@/hooks/useIssueIdBatches";
 import { TaskChatLoadingShell } from "@/components/task-chat/TaskChatLoadingShell";
 import { useConversationHistoryPages, type ConversationHistoryPage } from "@/hooks/useConversationHistoryPages";
+import { useHashTargetHighlight } from "@/hooks/useHashTargetHighlight";
 import { taskChatHashAnchor } from "@/components/task-chat/scroll-navigation";
 import { AgentChatReadProvider } from "@/hooks/useAgentChatRead";
 import { useCoordinatorWorkspaceEnabled } from "@/hooks/useCoordinatorWorkspaceEnabled";
@@ -4209,6 +4210,8 @@ export function TaskDetailSurface({ conversation, tasksTab }: { tasksTab?: TaskS
     handleOpenTextAttachment(attachment.id, attachment.originalFilename ?? "Attachment");
   }, [coordinatorWorkspaceEnabled, issue?.id, location.hash, location.search, location.key, attachments, handleOpenTextAttachment]);
 
+  // [kabkee-local] 알림 딥링크로 들어온 코멘트·질문 카드를 잠깐 강조한다.
+  useHashTargetHighlight(!!issue?.id);
   // History links restore the exact point of decision while its artifact opens
   // in the side pane. Wait for the real thread to mount, without guessing a row.
   useEffect(() => {
